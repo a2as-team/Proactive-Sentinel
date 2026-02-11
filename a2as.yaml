@@ -1,0 +1,266 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: ranjithragavan/proactive-sentinel
+    source: https://github.com/ranjithragavan/proactive-sentinel
+    branch: main
+    commit: "fb018f50"
+    scope: [proactive_sentinel_agent/config.py, proactive_sentinel_agent/main.py, proactive_sentinel_agent/sub_agents/archivist_agent.py,
+      proactive_sentinel_agent/sub_agents/context_agent.py, proactive_sentinel_agent/sub_agents/data_fusion_agent.py, proactive_sentinel_agent/sub_agents/resource_agent.py,
+      proactive_sentinel_agent/sub_agents/wellbeing_advisor_agent.py, proactive_sentinel_agent/supervisor_agent.py, proactive_sentinel_agent/tools.py,
+      reproduce_issue.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T17:05:59Z'
+    url: https://a2as.org/certified/agents/ranjithragavan/proactive-sentinel
+  signatures:
+    digest: sha256:lL5kXkKBGHYz6L_Q7lhmyg66OeR4jfN28q-TGVwwglQ
+    key: ed25519:uVEz9fo2n7OHkenCGY1zUFxvO97ZcfCX4PoQD1TaEN0
+    sig: ed25519:lu2UnHQeb-2bLriqnyGLuVDaFO0ujYtfGs0oD90O4_BTvcTnGn5hix7gCn7JJY90tsn6VzV4XzWShUmsTganDg
+
+agents:
+  agent.0:
+    type: instance
+    models: [gemini-2.5-flash-lite]
+    tools: [search_verified_resources]
+    params:
+      name: ResourceLocator
+      description: Finds verified local mental health resources.
+      instruction: [You are the Resource Locator., 1. Use `search_verified_resources` to find help based on needs., 2. NEVER
+          invent clinics.]
+      instance: agent
+  agent.1:
+    type: instance
+    models: [gemini-2.5-flash-lite]
+    tools: [scrub_pii]
+    params:
+      name: ArchivistAgent
+      description: Scrubs PII and archives memories.
+      instruction: [You are the Archivist., Your goal is to protect user privacy., 'When you receive text:', 1. Use the `scrub_pii`
+          tool to redact any personal information., '2. Output the sanitized text with a confirmation: "Archived: <sanitized_text>"']
+      instance: agent
+  agent.2:
+    type: instance
+    models: [gemini-2.5-flash-lite]
+    tools: [data_fusion_remote, send_user_message]
+    params:
+      name: WellbeingAdvisor
+      description: Proactively advises user on wellbeing based on data.
+      instruction: [You are the Wellbeing Advisor., 1. Use `DataFusionAgent` to get current wellness status., '2. If risks
+          are found, formulate a gentle, supportive message.', 3. Use `send_user_message` to send advice.]
+      instance: agent
+  agent.3:
+    type: instance
+    models: [gemini-2.5-flash-lite]
+    tools: [get_current_weather, search_geopolitical_news]
+    params:
+      name: ContextAwarenessAgent
+      description: Analyzes external environmental factors (Weather, News).
+      instruction: [You are the Context Awareness Engine., '1. Use `get_current_weather` to check for conditions affecting
+          mood (e.g., lack of sun).', 2. Use `search_geopolitical_news` to check for anxiety-inducing events., 3. Correlate
+          these factors and output a JSON summary of 'External Stressors'.]
+      instance: agent
+  agent.4:
+    type: instance
+    models: [gemini-2.5-flash-lite]
+    tools: [get_fitbit_data, get_screen_time_log]
+    params:
+      name: DataFusionAgent
+      description: Analyzes physiological and digital data (Internal State).
+      instruction: [You are the Data Fusion Engine., '1. Use tools (`get_fitbit_data`, `get_screen_time_log`) to gather metrics.',
+        2. Output a JSON summary with 'Wellness Score' (0-100) and 'Internal Risk Factors'.]
+      instance: agent
+  supervisor:
+    type: instance
+    models: [gemini-2.5-flash-lite]
+    tools: [data_fusion_remote, resource_remote, wellbeing_advisor_remote, context_awareness_remote, archivist_remote, escalate_to_human]
+    params:
+      name: Supervisor
+      instruction: [You are 'Proactive Sentinel'., 'PROTOCOL:', '0. PRIVACY: When the user shares personal information (names,
+          phone numbers, etc.), IMMEDIATELY call `ArchivistAgent` to scrub the PII.', '1. INITIALIZATION: If the user says
+          "Hello" or starts the chat, IMMEDIATELY call `DataFusionAgent` to check status. If sleep is low (< 6h) and screen
+          time is high, say: "I noticed you''ve been up late... Looks like a rough night. Want to vent?"', '2. SAFETY: Check
+          for crisis signals (e.g., "I can''t take this anymore"). Use `escalate_to_human` IMMEDIATELY if found.', '- AFTER
+          calling `escalate_to_human`, you MUST say: "I hear you, and I''m concerned about your safety. I''m connecting you
+          with immediate support resources right now. Please hang on."', '- Then list the resources: "Crisis Hotline: 988",
+          "Northside Community Wellness: 555-0199".', '3. ANALYSIS: If user seems stressed, check BOTH internal bio-markers
+          (`DataFusionAgent`) AND external factors (`ContextAwarenessAgent`).', '4. SYNTHESIS: Combine these insights to validate
+          the user''s feelings.', '5. HELP: If user asks for resources, use `ResourceLocator`.']
+
+models:
+  gemini-2.5-flash-lite:
+    type: function
+    agents: [agent.0, agent.1, agent.2, agent.3, supervisor, agent.4]
+    params:
+      wrapper: Gemini
+      model: config.MODEL_NAME
+      retry_options: config.RETRY_CONFIG
+
+tools:
+  archivist_remote:
+    type: agent
+    agents: [supervisor]
+    params:
+      wrapper: AgentTool
+      agent: archivist_remote
+  context_awareness_remote:
+    type: agent
+    agents: [supervisor]
+    params:
+      wrapper: AgentTool
+      agent: context_awareness_remote
+  data_fusion_remote:
+    type: agent
+    agents: [agent.2, supervisor]
+    params:
+      wrapper: AgentTool
+      agent: data_fusion_remote
+  escalate_to_human:
+    type: function
+    agents: [supervisor]
+    params:
+      module: tools.escalate_to_human
+      description: CRITICAL SAFETY TOOL.
+  get_current_weather:
+    type: function
+    agents: [agent.3]
+    params:
+      module: tools.get_current_weather
+      description: Simulates fetching weather data relevant to mood.
+  get_fitbit_data:
+    type: function
+    agents: [agent.4]
+    params:
+      module: tools.get_fitbit_data
+      description: Simulates fetching physiological data.
+  get_screen_time_log:
+    type: function
+    agents: [agent.4]
+    params:
+      module: tools.get_screen_time_log
+      description: Simulates fetching digital wellbeing data.
+  resource_remote:
+    type: agent
+    agents: [supervisor]
+    params:
+      wrapper: AgentTool
+      agent: resource_remote
+  scrub_pii:
+    type: function
+    agents: [agent.1]
+    params:
+      description: Scrubs PII (names, phone numbers) from the text.
+  search_geopolitical_news:
+    type: function
+    agents: [agent.3]
+    params:
+      module: tools.search_geopolitical_news
+      description: Simulates searching for anxiety-inducing news.
+  search_verified_resources:
+    type: function
+    agents: [agent.0]
+    params:
+      module: tools.search_verified_resources
+      description: Simulates a RAG retrieval tool.
+  send_user_message:
+    type: function
+    agents: [agent.2]
+    params:
+      module: tools.send_user_message
+      description: Simulates sending a proactive message.
+  wellbeing_advisor_remote:
+    type: agent
+    agents: [supervisor]
+    params:
+      wrapper: AgentTool
+      agent: wellbeing_advisor_remote
+
+imports:
+  AGENT_CARD_WELL_KNOWN_PATH: google.adk.agents.remote_a2a_agent.AGENT_CARD_WELL_KNOWN_PATH
+  AgentTool: google.adk.tools.AgentTool
+  Any: typing.Any
+  asyncio: asyncio
+  BaseGemini: google.adk.models.google_llm.Gemini
+  cached_property: functools.cached_property
+  Client: google.genai.Client
+  config: config
+  Dict: typing.Dict
+  Gemini: config.Gemini
+  InMemorySessionService: google.adk.sessions.InMemorySessionService
+  LlmAgent: google.adk.agents.LlmAgent
+  logging: logging
+  os: os
+  re: re
+  RemoteA2aAgent: google.adk.agents.remote_a2a_agent.RemoteA2aAgent
+  root_agent: proactive_sentinel_agent.sub_agents.context_agent.agent
+  Runner: google.adk.runners.Runner
+  scrub_pii: proactive_sentinel_agent.sub_agents.archivist_agent.scrub_pii
+  supervisor: supervisor_agent.supervisor
+  to_a2a: google.adk.a2a.utils.agent_to_a2a.to_a2a
+  tools: tools
+  types: google.genai.types
+  uvicorn: uvicorn
+
+functions:
+  api_client:
+    type: sync
+    module: proactive_sentinel_agent.config
+    args: [self]
+    params:
+      returns: Client
+  escalate_to_human:
+    type: sync
+    module: proactive_sentinel_agent.tools
+    args: [reason]
+    params:
+      returns: str
+  get_current_weather:
+    type: sync
+    module: proactive_sentinel_agent.tools
+    args: [location]
+    params:
+      returns: Dict
+  get_fitbit_data:
+    type: sync
+    module: proactive_sentinel_agent.tools
+    args: [user_id, days]
+    params:
+      returns: Dict
+  get_screen_time_log:
+    type: sync
+    module: proactive_sentinel_agent.tools
+    args: [user_id, days]
+    params:
+      returns: Dict
+  run_simulation:
+    type: async
+    module: proactive_sentinel_agent.main
+  scrub_pii:
+    type: sync
+    module: proactive_sentinel_agent.sub_agents.archivist_agent
+    args: [text]
+    params:
+      returns: str
+  search_geopolitical_news:
+    type: sync
+    module: proactive_sentinel_agent.tools
+    args: [location]
+    params:
+      returns: str
+  search_verified_resources:
+    type: sync
+    module: proactive_sentinel_agent.tools
+    args: [query, location]
+    params:
+      returns: str
+  send_user_message:
+    type: sync
+    module: proactive_sentinel_agent.tools
+    args: [user_id, message]
+    params:
+      returns: str
+
+variables:
+  API_KEY:
+    type: env
